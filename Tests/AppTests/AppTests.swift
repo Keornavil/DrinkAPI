@@ -1,89 +1,309 @@
-@testable import {{name}}
-import VaporTesting
+@testable import DrinkAPI
 import Testing
-{{#fluent}}import Fluent
-{{/fluent}}
+import Vapor
+import VaporTesting
 
-{{#fluent}}@Suite("App Tests with DB", .serialized)
-{{/fluent}}{{^fluent}}@Suite("App Tests")
-{{/fluent}}
-struct {{name}}Tests {
-    {{#fluent}}private func withApp(_ test: (Application) async throws -> ()) async throws {
+@Suite("DrinkAPI Tests", .serialized)
+struct DrinkAPITests {
+    private struct CategoryResponse: Decodable {
+        let id: UUID
+        let name: String
+        let kind: CategoryKind
+    }
+
+    private struct Fixture {
+        let cocktailsID: UUID
+        let mocktailsID: UUID
+        let mojitoID: UUID
+        let virginMojitoID: UUID
+    }
+
+    private func withApp(_ test: (Application) async throws -> Void) async throws {
+        guard Environment.get("DATABASE_URL") != nil else {
+            return
+        }
+
         let app = try await Application.make(.testing)
         do {
             try await configure(app)
-            try await app.autoMigrate()
             try await test(app)
-            try await app.autoRevert()
         } catch {
-            try? await app.autoRevert()
-            try await app.asyncShutdown()
+            try? await app.asyncShutdown()
             throw error
         }
         try await app.asyncShutdown()
     }
-    
-    {{/fluent}}@Test("Test Hello World Route")
-    func helloWorld() async throws {
-        try await withApp{{^fluent}}(configure: configure){{/fluent}} { app in
-            try await app.testing().test(.GET, "hello", afterResponse: { res async in
-                #expect(res.status == .ok)
-                #expect(res.body.string == "Hello, world!")
-            })
-        }
-    }{{#fluent}}
-    
-    @Test("Getting all the Todos")
-    func getAllTodos() async throws {
-        try await withApp { app in
-            let sampleTodos = [Todo(title: "sample1"), Todo(title: "sample2")]
-            try await sampleTodos.create(on: app.db)
-            
-            try await app.testing().test(.GET, "todos", afterResponse: { res async throws in
-                #expect(res.status == .ok)
-                #expect(try
-                    res.content.decode([TodoDTO].self).sorted(by: { ($0.title ?? "") < ($1.title ?? "") }) ==
-                    sampleTodos.map { $0.toDTO() }.sorted(by: { ($0.title ?? "") < ($1.title ?? "") })
-                )
-            })
-        }
-    }
-    
-    @Test("Creating a Todo")
-    func createTodo() async throws {
-        let newDTO = TodoDTO(id: nil, title: "test")
-        
-        try await withApp { app in
-            try await app.testing().test(.POST, "todos", beforeRequest: { req in
-                try req.content.encode(newDTO)
-            }, afterResponse: { res async throws in
-                #expect(res.status == .ok)
-                let models = try await Todo.query(on: app.db).all()
-                #expect(models.map({ $0.toDTO().title }) == [newDTO.title])
-            })
-        }
-    }
-    
-    @Test("Deleting a Todo")
-    func deleteTodo() async throws {
-        let testTodos = [Todo(title: "test1"), Todo(title: "test2")]
-        
-        try await withApp { app in
-            try await testTodos.create(on: app.db)
-            
-            try await app.testing().test(.DELETE, "todos/\(testTodos[0].requireID())", afterResponse: { res async throws in
-                #expect(res.status == .noContent)
-                let model = try await Todo.find(testTodos[0].id, on: app.db)
-                #expect(model == nil)
-            })
-        }
-    }{{/fluent}}
-}
-{{#fluent}}
 
-extension TodoDTO: Equatable {
-    public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.id == rhs.id && lhs.title == rhs.title
+    private func resetDatabase(_ app: Application) async throws {
+        try await DrinkIngredient.query(on: app.db).delete()
+        try await Drink.query(on: app.db).delete()
+        try await Ingredient.query(on: app.db).delete()
+        try await Category.query(on: app.db).delete()
+    }
+
+    private func seedFixture(_ app: Application) async throws -> Fixture {
+        let cocktails = Category(
+            name: "Cocktails",
+            nameEN: "Cocktails",
+            nameRU: "Коктейли",
+            kind: .alcoholic
+        )
+        try await cocktails.create(on: app.db)
+
+        let mocktails = Category(
+            name: "Mocktails",
+            nameEN: "Mocktails",
+            nameRU: "Безалкогольные",
+            kind: .nonAlcoholic
+        )
+        try await mocktails.create(on: app.db)
+
+        let mint = Ingredient(name: "mint", nameEN: "mint", nameRU: "мята")
+        let lime = Ingredient(name: "lime", nameEN: "lime", nameRU: "лайм")
+        let rum = Ingredient(name: "rum", nameEN: "rum", nameRU: "ром")
+        let soda = Ingredient(name: "soda", nameEN: "soda", nameRU: "содовая")
+        try await mint.create(on: app.db)
+        try await lime.create(on: app.db)
+        try await rum.create(on: app.db)
+        try await soda.create(on: app.db)
+
+        let mojito = Drink(
+            name: "Mojito",
+            nameEN: "Mojito",
+            nameRU: "Мохито",
+            recipe: "Mix rum, lime and mint",
+            recipeEN: "Mix rum, lime and mint",
+            recipeRU: "Смешайте ром, лайм и мяту",
+            imageURL: "https://example.com/mojito.jpg",
+            categoryID: try #require(cocktails.id)
+        )
+        try await mojito.create(on: app.db)
+        try await mojito.$ingredients.attach([mint, lime, rum], on: app.db)
+
+        let virginMojito = Drink(
+            name: "Virgin Mojito",
+            nameEN: "Virgin Mojito",
+            nameRU: "Вирджин Мохито",
+            recipe: "Mix soda, lime and mint",
+            recipeEN: "Mix soda, lime and mint",
+            recipeRU: "Смешайте содовую, лайм и мяту",
+            imageURL: "https://example.com/virgin-mojito.jpg",
+            categoryID: try #require(mocktails.id)
+        )
+        try await virginMojito.create(on: app.db)
+        try await virginMojito.$ingredients.attach([mint, lime, soda], on: app.db)
+
+        return Fixture(
+            cocktailsID: try #require(cocktails.id),
+            mocktailsID: try #require(mocktails.id),
+            mojitoID: try #require(mojito.id),
+            virginMojitoID: try #require(virginMojito.id)
+        )
+    }
+
+    @Test("Root route returns running status")
+    func rootRoute() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+
+            try await app.testing().test(.GET, "", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+                #expect(res.body.string == "DrinkAPI is running")
+            })
+        }
+    }
+
+    @Test("Categories route returns sorted categories in EN")
+    func categoriesRouteEN() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "categories?lang=en", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let categories = try res.content.decode([CategoryResponse].self)
+                #expect(categories.map(\.name) == ["Cocktails", "Mocktails"])
+                #expect(Swift.Set(categories.map(\.kind)) == Swift.Set([.alcoholic, .nonAlcoholic]))
+            })
+        }
+    }
+    
+    @Test("Categories route returns sorted categories in RU")
+    func categoriesRouteRU() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "categories?lang=ru", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let categories = try res.content.decode([CategoryResponse].self)
+                #expect(categories.map(\.name) == ["Безалкогольные", "Коктейли"])
+                #expect(Swift.Set(categories.map(\.kind)) == Swift.Set([.alcoholic, .nonAlcoholic]))
+            })
+        }
+    }
+
+    @Test("Categories grouped endpoint returns two sections")
+    func categoriesGrouped() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "categories/grouped?lang=ru", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                struct Grouped: Decodable {
+                    struct Section: Decodable {
+                        let title: String
+                        let kind: CategoryKind
+                        let categories: [CategoryResponse]
+                    }
+
+                    let sections: [Section]
+                }
+
+                let grouped = try res.content.decode(Grouped.self)
+                #expect(grouped.sections.count == 2)
+
+                let titles = grouped.sections.map(\.title)
+                #expect(titles == ["Безалкогольные", "Алкогольные"])
+
+                let nonAlcoholic = grouped.sections.first { $0.kind == .nonAlcoholic }
+                let alcoholic = grouped.sections.first { $0.kind == .alcoholic }
+
+                #expect(nonAlcoholic?.categories.map(\.name) == ["Безалкогольные"])
+                #expect(alcoholic?.categories.map(\.name) == ["Коктейли"])
+            })
+        }
+    }
+
+    @Test("Category drinks route returns drinks for provided category")
+    func categoryDrinksRoute() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "categories/\(fixture.cocktailsID)/drinks?lang=ru", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(drinks.count == 1)
+                #expect(drinks.first?.id == fixture.mojitoID)
+                #expect(drinks.first?.name == "Мохито")
+                #expect(Set(drinks.first?.ingredients ?? []) == Set(["мята", "лайм", "ром"]))
+            })
+        }
+    }
+
+    @Test("Category drinks route returns 400 for invalid category UUID")
+    func categoryDrinksInvalidID() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+
+            try await app.testing().test(.GET, "categories/not-a-uuid/drinks", afterResponse: { res async throws in
+                #expect(res.status == .badRequest)
+            })
+        }
+    }
+
+    @Test("Drink by ID route returns drink payload")
+    func drinkByIDRoute() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/\(fixture.virginMojitoID)?lang=ru", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drink = try res.content.decode(DrinkResponse.self)
+                #expect(drink.id == fixture.virginMojitoID)
+                #expect(drink.name == "Вирджин Мохито")
+                #expect(drink.categoryId == fixture.mocktailsID)
+                #expect(Set(drink.ingredients) == Set(["мята", "лайм", "содовая"]))
+            })
+        }
+    }
+
+    @Test("Drink by ID route returns 404 for missing drink")
+    func drinkByIDNotFound() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/\(UUID())", afterResponse: { res async throws in
+                #expect(res.status == .notFound)
+            })
+        }
+    }
+
+    @Test("Drink search supports OR mode and legacy ingredients parameter in EN")
+    func searchDrinksLegacyOrEN() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?lang=en&ingredients=rum,soda&mode=or", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(drinks.count == 2)
+            })
+        }
+    }
+
+    @Test("Drink search supports repeated ingredient and AND mode in RU")
+    func searchDrinksRepeatedAndRU() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?lang=ru&ingredient=ром&ingredient=лайм&mode=and", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(drinks.map(\.id) == [fixture.mojitoID])
+                #expect(drinks.first?.name == "Мохито")
+            })
+        }
+    }
+
+    @Test("Drink search is language-specific")
+    func searchLanguageSpecific() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?lang=ru&ingredient=rum", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(drinks.isEmpty)
+            })
+        }
+    }
+
+    @Test("Drink search returns 400 when ingredients are missing")
+    func searchDrinksMissingIngredients() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search", afterResponse: { res async throws in
+                #expect(res.status == .badRequest)
+            })
+        }
+    }
+
+    @Test("Drink search returns 400 for invalid mode")
+    func searchDrinksInvalidMode() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?ingredient=mint&mode=xor", afterResponse: { res async throws in
+                #expect(res.status == .badRequest)
+            })
+        }
     }
 }
-{{/fluent}}

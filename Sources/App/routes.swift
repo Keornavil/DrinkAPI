@@ -1,16 +1,23 @@
-{{#fluent}}import Fluent
-{{/fluent}}import Vapor
+import Vapor
 
 func routes(_ app: Application) throws {
-    {{#leaf}}app.get { req async throws in
-        try await req.view.render("index", ["title": "Hello Vapor!"])
-    }{{/leaf}}{{^leaf}}app.get { req async in
-        "It works!"
-    }{{/leaf}}
+    app.get { req async in
+        "DrinkAPI is running"
+    }
 
-    app.get("hello") { req async -> String in
-        "Hello, world!"
-    }{{#fluent}}
+    let categoryController = CategoryController()
+    app.get("categories", use: categoryController.list)
+    app.get("categories", "grouped", use: categoryController.grouped)
+    app.get("categories", ":categoryID", "drinks", use: categoryController.drinks)
 
-    try app.register(collection: TodoController()){{/fluent}}
+    let drinkController = DrinkController()
+    app.get("drinks", ":drinkID", use: drinkController.get)
+    app.get("drinks", "search", use: drinkController.searchByIngredient)
+
+    let admin = app.grouped(AdminTokenMiddleware())
+    admin.post("admin", "categories", use: categoryController.create)
+    admin.post("admin", "drinks", use: drinkController.create)
+
+    let ingredientController = IngredientController()
+    admin.post("admin", "ingredients", use: ingredientController.create)
 }

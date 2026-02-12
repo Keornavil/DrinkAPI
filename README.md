@@ -1,29 +1,139 @@
-<p align="center">
-    <img src="https://user-images.githubusercontent.com/1342803/36623515-7293b4ec-18d3-11e8-85ab-4e2f8fb38fbd.png" width="320" alt="Vapor Template">
-    <br>
-    <br>
-    <a href="https://docs.vapor.codes/4.0/"><img src="https://design.vapor.codes/images/readthedocs.svg" alt="Documentation"></a>
-    <a href="https://discord.gg/vapor"><img src="https://design.vapor.codes/images/discordchat.svg" alt="Team Chat"></a>
-    <a href="LICENSE"><img src="https://design.vapor.codes/images/mitlicense.svg" alt="MIT License"></a>
-    <a href="https://github.com/vapor/template/actions/workflows/test-template.yml"><img src="https://img.shields.io/github/actions/workflow/status/vapor/template/test-template.yml?event=push&style=plastic&logo=github&label=tests&logoColor=%23ccc" alt="Continuous Integration"></a>
-    <a href="https://swift.org"><img src="https://design.vapor.codes/images/swift60up.svg" alt="Swift 6.0+"></a>
-</p>
+# DrinkAPI
 
-The official Vapor template, used by the [Vapor Toolbox](https://github.com/vapor/toolbox) to generate new projects.
+Backend API на Vapor для каталога напитков.
 
-## Overview
+## Что делает проект
 
-After having installed the [Vapor Toolbox](https://docs.vapor.codes/install/macos/#install-toolbox), you can use the following command in your terminal, replacing `<ProjectName>` with your desired project name, to create a new project using this template:
+Сервис хранит и отдает данные о:
+- категориях напитков,
+- напитках,
+- ингредиентах,
+- связях напиток <-> ингредиент.
 
-```sh
-vapor new <ProjectName>
+API реализовано в read-only режиме (получение и поиск данных).
+
+## Технологии
+
+- Swift 6+
+- Vapor 4
+- Fluent
+- PostgreSQL
+
+## Запуск локально
+
+1. Поднимите PostgreSQL.
+2. Установите переменную окружения `DATABASE_URL`.
+3. Запустите приложение.
+
+Пример:
+
+```bash
+export DATABASE_URL='postgresql://vapor_username:vapor_password@localhost:5432/vapor_database'
+swift run DrinkAPI
 ```
 
-This will create a new folder in the current directory containing the project.
-You can then move into the project directory:
+При запуске приложение автоматически выполняет миграции.
 
-```sh
-cd <ProjectName>
+## Docker Compose
+
+```bash
+docker compose up --build
 ```
 
-To build and run the project, see the [Getting Started](https://docs.vapor.codes/getting-started/hello-world/#build-run) guide.
+Сервер будет доступен на `http://localhost:8080`.
+
+## API
+
+### Язык ответов
+- Все read-only endpoint'ы поддерживают `lang=en|ru`.
+- По умолчанию используется `en`.
+- Пример: `GET /categories?lang=ru`
+
+### Проверка сервера
+- `GET /`
+
+Ответ:
+
+```text
+DrinkAPI is running
+```
+
+### Категории
+- `GET /categories` - список категорий.
+- `GET /categories?kind=nonAlcoholic|alcoholic` - фильтрация по типу.
+- `GET /categories/grouped` - категории, сгруппированные на безалкогольные и алкогольные.
+- `GET /categories/:categoryID/drinks` - напитки внутри категории.
+
+### Админ API (требует `X-Admin-Token`)
+Переменная окружения: `ADMIN_TOKEN`.
+
+- `POST /admin/categories`
+```json
+{
+  "name": "Mocktails",
+  "nameEn": "Mocktails",
+  "nameRu": "Моктейли",
+  "kind": "nonAlcoholic"
+}
+```
+
+- `POST /admin/ingredients`
+```json
+{
+  "name": "milk",
+  "nameEn": "milk",
+  "nameRu": "молоко"
+}
+```
+
+- `POST /admin/drinks`
+```json
+{
+  "name": "Milkshake",
+  "nameEn": "Milkshake",
+  "nameRu": "Молочный коктейль",
+  "recipe": "Mix milk and ice cream",
+  "recipeEn": "Mix milk and ice cream",
+  "recipeRu": "Смешайте молоко и мороженое",
+  "imageUrl": "https://example.com/milkshake.jpg",
+  "categoryId": "uuid",
+  "ingredientIds": ["uuid1", "uuid2"]
+}
+```
+
+### Напитки
+- `GET /drinks/:drinkID` - напиток по UUID.
+- `GET /drinks/search?ingredient=...&ingredient=...&mode=or|and` - поиск по ингредиентам.
+
+Поддерживается и старый формат:
+- `GET /drinks/search?ingredients=lemon,mint&mode=or`
+
+Для локализованного поиска передавайте `lang` в том же запросе:
+- `GET /drinks/search?lang=ru&ingredient=молоко`
+- `GET /drinks/search?lang=en&ingredient=milk`
+
+Поиск языко-зависимый: при `lang=ru` сопоставление идет только с русскими названиями ингредиентов, при `lang=en` только с английскими.
+
+### Формат ответа напитка
+
+```json
+{
+  "id": "uuid",
+  "name": "Mojito",
+  "recipe": "...",
+  "imageUrl": "https://...",
+  "categoryId": "uuid",
+  "ingredients": ["rum", "mint", "lime"]
+}
+```
+
+## Тесты
+
+```bash
+export DATABASE_URL='postgresql://vapor_username:vapor_password@localhost:5432/vapor_database'
+swift test
+```
+
+## Seed
+При первом запуске автоматически создается базовый набор категорий/ингредиентов/напитков.
+Если нужно повторно применить сид, используйте чистую БД или выполните `migrate --revert` и `migrate`.
