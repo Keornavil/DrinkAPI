@@ -1,131 +1,94 @@
 # DrinkAPI
 
-Backend API на Vapor для каталога напитков.
+[![CI](https://github.com/Keornavil/DrinkAPI/actions/workflows/test-template.yml/badge.svg?branch=main)](https://github.com/Keornavil/DrinkAPI/actions/workflows/test-template.yml)
 
-## Что делает проект
+Backend API на `Vapor` для каталога напитков с локализацией (`en/ru`), PostgreSQL и CI/CD.
 
-Сервис хранит и отдает данные о:
-- категориях напитков,
-- напитках,
-- ингредиентах,
-- связях напиток <-> ингредиент.
+Live URL: `https://drinkapi.onrender.com`
 
-API реализовано в read-only режиме (получение и поиск данных).
+## Что реализовано
 
-## Технологии
+- Публичный API для чтения категорий и напитков.
+- Поиск напитков по ингредиентам (`OR`/`AND`).
+- Локализация ответов через `lang=en|ru`.
+- Админ-эндпоинты для добавления категорий, ингредиентов и напитков.
+- Автомиграции и seed-данные при старте приложения.
+- Деплой на Render через Docker.
 
-- Swift 6+
+## Стек
+
+- Swift 6
 - Vapor 4
-- Fluent
+- Fluent + FluentPostgresDriver
 - PostgreSQL
+- GitHub Actions (build + test)
+- Render (deploy)
 
-## Запуск локально
+## Структура проекта
+
+- `Sources/App/configure.swift` - конфигурация приложения, БД, миграции.
+- `Sources/App/routes.swift` - регистрация HTTP-роутов.
+- `Sources/App/Controllers/` - обработчики API.
+- `Sources/App/Models/` - модели Fluent.
+- `Sources/App/Migrations/` - миграции и seed.
+- `Tests/AppTests/AppTests.swift` - интеграционные тесты API.
+
+## API обзор
+
+Публичные:
+
+- `GET /` - healthcheck (`DrinkAPI is running`).
+- `GET /categories`
+- `GET /categories?kind=nonAlcoholic|alcoholic`
+- `GET /categories/grouped`
+- `GET /categories/:categoryID/drinks`
+- `GET /drinks/:drinkID`
+- `GET /drinks/search?ingredient=...&mode=or|and`
+- legacy-формат поиска: `GET /drinks/search?ingredients=lemon,mint&mode=or`
+
+Админ (требует заголовок `X-Admin-Token`):
+
+- `POST /admin/categories`
+- `POST /admin/ingredients`
+- `POST /admin/drinks`
+
+## Примеры запросов
+
+```bash
+curl https://drinkapi.onrender.com/
+curl "https://drinkapi.onrender.com/categories?lang=ru"
+curl "https://drinkapi.onrender.com/drinks/search?lang=en&ingredient=milk&mode=or"
+```
+
+```bash
+curl -X POST "https://drinkapi.onrender.com/admin/categories" \
+  -H "Content-Type: application/json" \
+  -H "X-Admin-Token: <ADMIN_TOKEN>" \
+  -d '{
+    "name": "Mocktails",
+    "nameEn": "Mocktails",
+    "nameRu": "Моктейли",
+    "kind": "nonAlcoholic"
+  }'
+```
+
+## Локальный запуск
 
 1. Поднимите PostgreSQL.
-2. Установите переменную окружения `DATABASE_URL`.
-3. Запустите приложение.
-
-Пример:
+2. Установите переменные окружения:
 
 ```bash
 export DATABASE_URL='postgresql://vapor_username:vapor_password@localhost:5432/vapor_database'
+export ADMIN_TOKEN='change-me'
+```
+
+3. Запустите сервис:
+
+```bash
 swift run DrinkAPI
 ```
 
-При запуске приложение автоматически выполняет миграции.
-
-## Docker Compose
-
-```bash
-docker compose up --build
-```
-
-Сервер будет доступен на `http://localhost:8080`.
-
-## API
-
-### Язык ответов
-- Все read-only endpoint'ы поддерживают `lang=en|ru`.
-- По умолчанию используется `en`.
-- Пример: `GET /categories?lang=ru`
-
-### Проверка сервера
-- `GET /`
-
-Ответ:
-
-```text
-DrinkAPI is running
-```
-
-### Категории
-- `GET /categories` - список категорий.
-- `GET /categories?kind=nonAlcoholic|alcoholic` - фильтрация по типу.
-- `GET /categories/grouped` - категории, сгруппированные на безалкогольные и алкогольные.
-- `GET /categories/:categoryID/drinks` - напитки внутри категории.
-
-### Админ API (требует `X-Admin-Token`)
-Переменная окружения: `ADMIN_TOKEN`.
-
-- `POST /admin/categories`
-```json
-{
-  "name": "Mocktails",
-  "nameEn": "Mocktails",
-  "nameRu": "Моктейли",
-  "kind": "nonAlcoholic"
-}
-```
-
-- `POST /admin/ingredients`
-```json
-{
-  "name": "milk",
-  "nameEn": "milk",
-  "nameRu": "молоко"
-}
-```
-
-- `POST /admin/drinks`
-```json
-{
-  "name": "Milkshake",
-  "nameEn": "Milkshake",
-  "nameRu": "Молочный коктейль",
-  "recipe": "Mix milk and ice cream",
-  "recipeEn": "Mix milk and ice cream",
-  "recipeRu": "Смешайте молоко и мороженое",
-  "imageUrl": "https://example.com/milkshake.jpg",
-  "categoryId": "uuid",
-  "ingredientIds": ["uuid1", "uuid2"]
-}
-```
-
-### Напитки
-- `GET /drinks/:drinkID` - напиток по UUID.
-- `GET /drinks/search?ingredient=...&ingredient=...&mode=or|and` - поиск по ингредиентам.
-
-Поддерживается и старый формат:
-- `GET /drinks/search?ingredients=lemon,mint&mode=or`
-
-Для локализованного поиска передавайте `lang` в том же запросе:
-- `GET /drinks/search?lang=ru&ingredient=молоко`
-- `GET /drinks/search?lang=en&ingredient=milk`
-
-Поиск языко-зависимый: при `lang=ru` сопоставление идет только с русскими названиями ингредиентов, при `lang=en` только с английскими.
-
-### Формат ответа напитка
-
-```json
-{
-  "id": "uuid",
-  "name": "Mojito",
-  "recipe": "...",
-  "imageUrl": "https://...",
-  "categoryId": "uuid",
-  "ingredients": ["rum", "mint", "lime"]
-}
-```
+Приложение при старте автоматически выполняет миграции и сид.
 
 ## Тесты
 
@@ -134,6 +97,21 @@ export DATABASE_URL='postgresql://vapor_username:vapor_password@localhost:5432/v
 swift test
 ```
 
-## Seed
-При первом запуске автоматически создается базовый набор категорий/ингредиентов/напитков.
-Если нужно повторно применить сид, используйте чистую БД или выполните `migrate --revert` и `migrate`.
+## Docker / Render
+
+Локально через Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Для Render важны переменные:
+
+- `DATABASE_URL` (для Render Postgres лучше использовать `Internal Database URL`, при необходимости с `?sslmode=disable`)
+- `ADMIN_TOKEN`
+
+## Seed данные
+
+- Категории: 14
+- Напитки: 28
+- Ингредиенты: базовый список с локализацией `en/ru`
