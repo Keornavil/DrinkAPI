@@ -358,15 +358,28 @@ struct SeedInitialData: AsyncMigration {
 
         var categoryByName: [String: Category] = [:]
         for (kind, nameEn, nameRu) in categories {
-            if let existing = try await Category.query(on: database)
+            var existing = try await Category.query(on: database)
                 .filter(\.$nameEN == nameEn)
-                .first() {
-                categoryByName[nameEn] = existing
-                continue
+                .first()
+
+            if existing == nil {
+                existing = try await Category.query(on: database)
+                    .filter(\.$name == nameEn)
+                    .first()
             }
-            let category = Category(name: nameEn, nameEN: nameEn, nameRU: nameRu, kind: kind)
-            try await category.create(on: database)
-            categoryByName[nameEn] = category
+
+            if let existing {
+                existing.name = nameEn
+                existing.nameEN = nameEn
+                existing.nameRU = nameRu
+                existing.kind = kind
+                try await existing.update(on: database)
+                categoryByName[nameEn] = existing
+            } else {
+                let category = Category(name: nameEn, nameEN: nameEn, nameRU: nameRu, kind: kind)
+                try await category.create(on: database)
+                categoryByName[nameEn] = category
+            }
         }
 
         var ingredientByName: [String: Ingredient] = [:]
