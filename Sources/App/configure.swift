@@ -27,6 +27,7 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(CreateDrinkIngredient())
     app.migrations.add(AddLocalizationFields())
     app.migrations.add(AddCategoryKind())
+    app.migrations.add(BackfillCategoryLocalization())
     app.migrations.add(SeedInitialData())
 
     try await app.autoMigrate()
