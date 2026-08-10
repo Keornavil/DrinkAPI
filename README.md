@@ -44,6 +44,7 @@ Live URL: `https://drinkapi.onrender.com`
 - `GET /categories/:categoryID/drinks`
 - `GET /drinks/:drinkID`
 - `GET /drinks/search?ingredient=...&mode=or|and`
+- `GET /drinks/search?categoryId=...&ingredient=...` - поиск внутри категории
 - legacy-формат поиска: `GET /drinks/search?ingredients=lemon,mint&mode=or`
 
 Админ (требует заголовок `X-Admin-Token`):
@@ -58,6 +59,7 @@ Live URL: `https://drinkapi.onrender.com`
 curl https://drinkapi.onrender.com/
 curl "https://drinkapi.onrender.com/categories?lang=ru"
 curl "https://drinkapi.onrender.com/drinks/search?lang=en&ingredient=milk&mode=or"
+curl "https://drinkapi.onrender.com/drinks/search?lang=ru&categoryId=<CATEGORY_ID>&ingredient=молоко"
 ```
 
 ### Поиск по ингредиентам и язык
