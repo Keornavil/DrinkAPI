@@ -12,7 +12,17 @@ struct CategoryController {
 
         var builder = Category.query(on: req.db)
         if let rawKind = query.kind?.lowercased() {
-            guard let kind = CategoryKind(rawValue: rawKind) else {
+            let kind: CategoryKind?
+            switch rawKind {
+            case "nonalcoholic":
+                kind = .nonAlcoholic
+            case "alcoholic":
+                kind = .alcoholic
+            default:
+                kind = nil
+            }
+
+            guard let kind else {
                 throw Abort(.badRequest, reason: "Invalid kind. Use kind=nonAlcoholic or kind=alcoholic")
             }
             builder = builder.filter(\.$kind == kind)

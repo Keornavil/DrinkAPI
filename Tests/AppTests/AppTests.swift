@@ -145,6 +145,22 @@ struct DrinkAPITests {
         }
     }
 
+    @Test("Categories route filters non-alcoholic categories")
+    func categoriesRouteFiltersNonAlcoholic() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "categories?lang=ru&kind=nonAlcoholic", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let categories = try res.content.decode([CategoryResponse].self)
+                #expect(categories.map(\.name) == ["Безалкогольные"])
+                #expect(categories.allSatisfy { $0.kind == .nonAlcoholic })
+            })
+        }
+    }
+
     @Test("Categories grouped endpoint returns two sections")
     func categoriesGrouped() async throws {
         try await withApp { app in
