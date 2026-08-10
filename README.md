@@ -43,7 +43,8 @@ Live URL: `https://drinkapi.onrender.com`
 - `GET /categories/grouped`
 - `GET /categories/:categoryID/drinks`
 - `GET /drinks/:drinkID`
-- `GET /drinks/search?ingredient=...&mode=or|and`
+- `GET /drinks/search?q=...` - поиск по названию напитка и ингредиентам
+- `GET /drinks/search?ingredient=...&mode=or|and` - точный поиск по ингредиентам
 - `GET /drinks/search?categoryId=...&ingredient=...` - поиск внутри категории
 - legacy-формат поиска: `GET /drinks/search?ingredients=lemon,mint&mode=or`
 
@@ -58,6 +59,7 @@ Live URL: `https://drinkapi.onrender.com`
 ```bash
 curl https://drinkapi.onrender.com/
 curl "https://drinkapi.onrender.com/categories?lang=ru"
+curl "https://drinkapi.onrender.com/drinks/search?lang=ru&q=капучино"
 curl "https://drinkapi.onrender.com/drinks/search?lang=en&ingredient=milk&mode=or"
 curl "https://drinkapi.onrender.com/drinks/search?lang=ru&categoryId=<CATEGORY_ID>&ingredient=молоко"
 ```

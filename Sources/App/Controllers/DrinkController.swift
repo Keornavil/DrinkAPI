@@ -8,6 +8,7 @@ struct DrinkController {
     }
 
     private struct SearchQuery: Content {
+        var q: String?
         var ingredient: [String]?
         var ingredients: String?
         var categoryId: UUID?
@@ -47,6 +48,10 @@ struct DrinkController {
         let language = try req.appLanguage()
         let query = try req.query.decode(SearchQuery.self)
 
+        let searchText = query.q?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
         let repeatedIngredients = query.ingredient ?? []
 
         let legacyIngredients = query.ingredients?
@@ -59,10 +64,10 @@ struct DrinkController {
             .map { $0.lowercased() }
 
         let uniqueIngredients = Array(Set(queryIngredients))
-        guard !uniqueIngredients.isEmpty else {
+        guard searchText?.isEmpty == false || !uniqueIngredients.isEmpty else {
             throw Abort(
                 .badRequest,
-                reason: "At least one ingredient is required. Use ingredient=apple or ingredient=apple&ingredient=orange"
+                reason: "Search query is required. Use q=mojito, ingredient=apple, or ingredient=apple&ingredient=orange"
             )
         }
 
@@ -81,13 +86,30 @@ struct DrinkController {
         let drinks = try await builder.all()
 
         let filteredDrinks = drinks.filter { drink in
+            let localizedName = drink.localizedName(for: language).lowercased()
             let drinkIngredients = Set(drink.ingredients.map { $0.localizedName(for: language).lowercased() })
-            switch mode {
-            case .or:
-                return uniqueIngredients.contains { drinkIngredients.contains($0) }
-            case .and:
-                return uniqueIngredients.allSatisfy { drinkIngredients.contains($0) }
+
+            let matchesSearchText: Bool
+            if let searchText, !searchText.isEmpty {
+                matchesSearchText = localizedName.contains(searchText)
+                    || drinkIngredients.contains { $0.contains(searchText) }
+            } else {
+                matchesSearchText = true
             }
+
+            let matchesIngredients: Bool
+            if uniqueIngredients.isEmpty {
+                matchesIngredients = true
+            } else {
+                switch mode {
+                case .or:
+                    matchesIngredients = uniqueIngredients.contains { drinkIngredients.contains($0) }
+                case .and:
+                    matchesIngredients = uniqueIngredients.allSatisfy { drinkIngredients.contains($0) }
+                }
+            }
+
+            return matchesSearchText && matchesIngredients
         }
 
         var seen = Set<UUID>()

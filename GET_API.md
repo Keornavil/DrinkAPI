@@ -257,31 +257,68 @@ GET /drinks/{drinkID}?lang=ru
 
 ## GET /drinks/search
 
-Поиск напитков по ингредиентам.
+Универсальный поиск напитков.
 
 По умолчанию поиск глобальный: сервер ищет по всем напиткам.
 
-### Один ингредиент
+### Общее поле поиска
+
+Используйте `q`, если в приложении одно поле ввода для названия напитка и ингредиентов.
+
+Сервер ищет `q` одновременно:
+
+- в названии напитка;
+- в списке ингредиентов.
+
+Поиск частичный: `q=капучино` может вернуть `Капучино` и `Карамельный капучино`.
+
+Поиск по названию:
+
+```http
+GET /drinks/search?lang=ru&q=капучино
+```
+
+Поиск по ингредиенту:
+
+```http
+GET /drinks/search?lang=ru&q=молоко
+```
+
+Поиск внутри категории:
+
+```http
+GET /drinks/search?lang=ru&categoryId={categoryID}&q=капучино
+```
+
+### Точный поиск по ингредиентам
+
+Если нужно искать только по ингредиентам, используйте `ingredient`.
+
+Один ингредиент:
 
 ```http
 GET /drinks/search?lang=ru&ingredient=молоко
 ```
 
-### Несколько ингредиентов
+Несколько ингредиентов:
 
 ```http
 GET /drinks/search?lang=ru&ingredient=молоко&ingredient=мята
 ```
 
-### Поиск внутри категории
-
-Чтобы искать только внутри конкретной категории, передайте `categoryId`.
+Поиск ингредиентов внутри категории:
 
 ```http
 GET /drinks/search?lang=ru&categoryId={categoryID}&ingredient=молоко
 ```
 
-Можно комбинировать с несколькими ингредиентами и `mode`.
+Можно комбинировать `q`, `ingredient`, `categoryId` и `mode`.
+
+```http
+GET /drinks/search?lang=ru&categoryId={categoryID}&q=капучино&ingredient=молоко&mode=and
+```
+
+Если `categoryId` передан, поиск ограничивается конкретной категорией.
 
 ```http
 GET /drinks/search?lang=ru&categoryId={categoryID}&ingredient=молоко&ingredient=мята&mode=and
@@ -341,7 +378,7 @@ lang=ru -> ingredient=молоко
 400 Bad Request
 ```
 
-если ингредиенты не переданы.
+если не переданы ни `q`, ни `ingredient`, ни `ingredients`.
 
 ```http
 400 Bad Request

@@ -315,6 +315,52 @@ struct DrinkAPITests {
         }
     }
 
+    @Test("Drink search supports unified query by drink name")
+    func searchDrinksByQueryName() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?lang=ru&q=мохито", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(Set(drinks.map(\.id)) == Set([fixture.mojitoID, fixture.virginMojitoID]))
+            })
+        }
+    }
+
+    @Test("Drink search supports unified query by ingredient")
+    func searchDrinksByQueryIngredient() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?lang=ru&q=ром", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(drinks.map(\.name) == ["Мохито"])
+            })
+        }
+    }
+
+    @Test("Drink search supports unified query scoped to category")
+    func searchDrinksByQueryAndCategory() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?lang=ru&q=мохито&categoryId=\(fixture.mocktailsID)", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(drinks.map(\.id) == [fixture.virginMojitoID])
+                #expect(drinks.first?.categoryId == fixture.mocktailsID)
+            })
+        }
+    }
+
     @Test("Drink search returns 400 when ingredients are missing")
     func searchDrinksMissingIngredients() async throws {
         try await withApp { app in
