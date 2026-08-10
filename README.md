@@ -60,6 +60,20 @@ curl "https://drinkapi.onrender.com/categories?lang=ru"
 curl "https://drinkapi.onrender.com/drinks/search?lang=en&ingredient=milk&mode=or"
 ```
 
+### Поиск по ингредиентам и язык
+
+Поиск учитывает выбранный язык через `lang`.
+
+- `lang=en` - ингредиенты нужно передавать на английском: `milk`, `mint`, `lime`.
+- `lang=ru` - ингредиенты нужно передавать на русском: `молоко`, `мята`, `лайм`.
+
+Если `lang` не передан, используется `en`.
+
+```bash
+curl "https://drinkapi.onrender.com/drinks/search?lang=en&ingredient=milk"
+curl "https://drinkapi.onrender.com/drinks/search?lang=ru&ingredient=молоко"
+```
+
 ```bash
 curl -X POST "https://drinkapi.onrender.com/admin/categories" \
   -H "Content-Type: application/json" \

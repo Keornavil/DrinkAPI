@@ -283,6 +283,22 @@ struct DrinkAPITests {
         }
     }
 
+    @Test("Drink search can be scoped to category")
+    func searchDrinksByCategory() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/search?lang=ru&ingredient=мята&categoryId=\(fixture.mocktailsID)", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+
+                let drinks = try res.content.decode([DrinkResponse].self)
+                #expect(drinks.map(\.id) == [fixture.virginMojitoID])
+                #expect(drinks.first?.categoryId == fixture.mocktailsID)
+            })
+        }
+    }
+
     @Test("Drink search returns 400 when ingredients are missing")
     func searchDrinksMissingIngredients() async throws {
         try await withApp { app in

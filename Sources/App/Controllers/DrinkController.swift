@@ -10,6 +10,7 @@ struct DrinkController {
     private struct SearchQuery: Content {
         var ingredient: [String]?
         var ingredients: String?
+        var categoryId: UUID?
         var mode: String?
     }
 
@@ -70,9 +71,14 @@ struct DrinkController {
             throw Abort(.badRequest, reason: "Invalid mode. Use mode=or or mode=and")
         }
 
-        let drinks = try await Drink.query(on: req.db)
+        var builder = Drink.query(on: req.db)
             .with(\.$ingredients)
-            .all()
+
+        if let categoryId = query.categoryId {
+            builder = builder.filter(\.$category.$id == categoryId)
+        }
+
+        let drinks = try await builder.all()
 
         let filteredDrinks = drinks.filter { drink in
             let drinkIngredients = Set(drink.ingredients.map { $0.localizedName(for: language).lowercased() })
