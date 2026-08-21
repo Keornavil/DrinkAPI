@@ -10,14 +10,17 @@ https://drinkapi.onrender.com
 
 ### `lang`
 
-Язык ответа.
+Язык ответа в формате языкового кода, например:
 
 ```text
 en
 ru
+de
+pt-BR
 ```
 
 Если `lang` не передан, используется `en`.
+Если корректный код передан, но перевода нет, используется английский перевод.
 
 Пример:
 
@@ -25,13 +28,13 @@ ru
 GET /categories?lang=ru
 ```
 
-Ошибка:
+Ошибка `400 Bad Request` возвращается только для некорректного формата кода языка.
 
 ```http
 400 Bad Request
 ```
 
-если `lang` не `en` и не `ru`.
+Например, `lang=???` некорректен, а `lang=fr` корректен и при отсутствии французского текста вернёт английский.
 
 ## Общие структуры ответа
 
@@ -370,6 +373,7 @@ GET /drinks/search?lang=ru&ingredient=молоко&mode=or
 ```text
 lang=en -> ingredient=milk
 lang=ru -> ingredient=молоко
+lang=de -> ingredient=Milch
 ```
 
 Ошибки:
@@ -396,4 +400,4 @@ lang=ru -> ingredient=молоко
 400 Bad Request
 ```
 
-если `lang` не `en` и не `ru`.
+если `lang` имеет некорректный формат.

@@ -19,6 +19,9 @@ final class Ingredient: Model, Content {
     @Siblings(through: DrinkIngredient.self, from: \.$ingredient, to: \.$drink)
     var drinks: [Drink]
 
+    @Children(for: \.$ingredient)
+    var translations: [IngredientTranslation]
+
     init() {}
 
     init(id: UUID? = nil, name: String, nameEN: String? = nil, nameRU: String? = nil) {
@@ -29,12 +32,22 @@ final class Ingredient: Model, Content {
     }
 
     func localizedName(for language: AppLanguage) -> String {
-        switch language {
-        case .en:
-            return self.nameEN ?? self.name
-        case .ru:
+        let availableTranslations = self.$translations.value ?? []
+        if let translation = availableTranslations.first(where: {
+            $0.languageCode.caseInsensitiveCompare(language.rawValue) == .orderedSame
+        }) {
+            return translation.name
+        }
+        if let english = availableTranslations.first(where: {
+            $0.languageCode.caseInsensitiveCompare(AppLanguage.en.rawValue) == .orderedSame
+        }) {
+            return english.name
+        }
+
+        if language == .ru {
             return self.nameRU ?? self.nameEN ?? self.name
         }
+        return self.nameEN ?? self.name
     }
 }
 

@@ -24,3 +24,20 @@ struct CreateDrinkRequest: Content {
     let categoryId: UUID
     let ingredientIds: [UUID]?
 }
+
+struct UpsertCategoryKindTranslationRequest: Content {
+    let title: String
+}
+
+struct UpsertCategoryTranslationRequest: Content {
+    let name: String
+}
+
+struct UpsertDrinkTranslationRequest: Content {
+    let name: String
+    let recipe: String
+}
+
+struct UpsertIngredientTranslationRequest: Content {
+    let name: String
+}

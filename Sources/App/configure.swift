@@ -29,6 +29,8 @@ public func configure(_ app: Application) async throws {
     app.migrations.add(AddCategoryKind())
     app.migrations.add(BackfillCategoryLocalization())
     app.migrations.add(SeedInitialData())
+    app.migrations.add(CreateTranslationTables())
+    app.migrations.add(BackfillTranslationTables())
 
     try await app.autoMigrate()
 

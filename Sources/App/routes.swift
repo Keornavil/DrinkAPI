@@ -20,4 +20,22 @@ func routes(_ app: Application) throws {
 
     let ingredientController = IngredientController()
     admin.post("admin", "ingredients", use: ingredientController.create)
+
+    let translationController = TranslationController()
+    admin.put(
+        "admin", "category-kinds", ":kind", "translations", ":languageCode",
+        use: translationController.upsertCategoryKind
+    )
+    admin.put(
+        "admin", "categories", ":categoryID", "translations", ":languageCode",
+        use: translationController.upsertCategory
+    )
+    admin.put(
+        "admin", "drinks", ":drinkID", "translations", ":languageCode",
+        use: translationController.upsertDrink
+    )
+    admin.put(
+        "admin", "ingredients", ":ingredientID", "translations", ":languageCode",
+        use: translationController.upsertIngredient
+    )
 }

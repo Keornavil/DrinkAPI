@@ -93,11 +93,59 @@ struct DrinkAPITests {
         try await virginMojito.create(on: app.db)
         try await virginMojito.$ingredients.attach([mint, lime, soda], on: app.db)
 
+        let cocktailsID = try #require(cocktails.id)
+        let mocktailsID = try #require(mocktails.id)
+        let mojitoID = try #require(mojito.id)
+        let virginMojitoID = try #require(virginMojito.id)
+
+        try await [
+            CategoryTranslation(
+                categoryID: cocktailsID,
+                languageCode: "de",
+                name: "Cocktails DE"
+            ),
+            CategoryTranslation(
+                categoryID: mocktailsID,
+                languageCode: "de",
+                name: "Alkoholfreie Cocktails"
+            )
+        ].create(on: app.db)
+
+        let ingredientTranslations = [
+            (mint, "Minze"),
+            (lime, "Limette"),
+            (rum, "Rum"),
+            (soda, "Sodawasser")
+        ].compactMap { ingredient, name -> IngredientTranslation? in
+            guard let ingredientID = ingredient.id else { return nil }
+            return IngredientTranslation(
+                ingredientID: ingredientID,
+                languageCode: "de",
+                name: name
+            )
+        }
+        try await ingredientTranslations.create(on: app.db)
+
+        try await [
+            DrinkTranslation(
+                drinkID: mojitoID,
+                languageCode: "de",
+                name: "Mojito DE",
+                recipe: "Rum, Limette und Minze mischen"
+            ),
+            DrinkTranslation(
+                drinkID: virginMojitoID,
+                languageCode: "de",
+                name: "Virgin Mojito DE",
+                recipe: "Sodawasser, Limette und Minze mischen"
+            )
+        ].create(on: app.db)
+
         return Fixture(
-            cocktailsID: try #require(cocktails.id),
-            mocktailsID: try #require(mocktails.id),
-            mojitoID: try #require(mojito.id),
-            virginMojitoID: try #require(virginMojito.id)
+            cocktailsID: cocktailsID,
+            mocktailsID: mocktailsID,
+            mojitoID: mojitoID,
+            virginMojitoID: virginMojitoID
         )
     }
 
@@ -141,6 +189,20 @@ struct DrinkAPITests {
                 let categories = try res.content.decode([CategoryResponse].self)
                 #expect(categories.map(\.name) == ["Безалкогольные", "Коктейли"])
                 #expect(Swift.Set(categories.map(\.kind)) == Swift.Set([.alcoholic, .nonAlcoholic]))
+            })
+        }
+    }
+
+    @Test("Categories route reads an additional language from translation rows")
+    func categoriesRouteDE() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            _ = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "categories?lang=de", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+                let categories = try res.content.decode([CategoryResponse].self)
+                #expect(categories.map(\.name) == ["Alkoholfreie Cocktails", "Cocktails DE"])
             })
         }
     }
@@ -238,6 +300,38 @@ struct DrinkAPITests {
                 #expect(drink.name == "Вирджин Мохито")
                 #expect(drink.categoryId == fixture.mocktailsID)
                 #expect(Set(drink.ingredients) == Set(["мята", "лайм", "содовая"]))
+            })
+        }
+    }
+
+    @Test("Drink route localizes drink and ingredients in an additional language")
+    func drinkByIDRouteDE() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/\(fixture.mojitoID)?lang=de", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+                let drink = try res.content.decode(DrinkResponse.self)
+                #expect(drink.name == "Mojito DE")
+                #expect(drink.recipe == "Rum, Limette und Minze mischen")
+                #expect(Set(drink.ingredients) == Set(["Minze", "Limette", "Rum"]))
+            })
+        }
+    }
+
+    @Test("Missing translation falls back to English")
+    func drinkByIDFallsBackToEnglish() async throws {
+        try await withApp { app in
+            try await resetDatabase(app)
+            let fixture = try await seedFixture(app)
+
+            try await app.testing().test(.GET, "drinks/\(fixture.mojitoID)?lang=fr", afterResponse: { res async throws in
+                #expect(res.status == .ok)
+                let drink = try res.content.decode(DrinkResponse.self)
+                #expect(drink.name == "Mojito")
+                #expect(drink.recipe == "Mix rum, lime and mint")
+                #expect(Set(drink.ingredients) == Set(["mint", "lime", "rum"]))
             })
         }
     }
@@ -383,5 +477,44 @@ struct DrinkAPITests {
                 #expect(res.status == .badRequest)
             })
         }
+    }
+
+    @Test("Language codes are normalized and validated without a fixed language list")
+    func languageCodeValidation() throws {
+        #expect(AppLanguage(rawValue: "DE")?.rawValue == "de")
+        #expect(AppLanguage(rawValue: "pt_BR")?.rawValue == "pt-br")
+        #expect(AppLanguage(rawValue: "???") == nil)
+    }
+
+    @Test("Model localization uses requested translation and English fallback")
+    func modelTranslationAndFallback() throws {
+        let categoryID = UUID()
+        let drink = Drink(
+            name: "Legacy name",
+            recipe: "Legacy recipe",
+            imageURL: "https://example.com/drink.jpg",
+            categoryID: categoryID
+        )
+        drink.$translations.value = [
+            DrinkTranslation(
+                drinkID: UUID(),
+                languageCode: "en",
+                name: "English name",
+                recipe: "English recipe"
+            ),
+            DrinkTranslation(
+                drinkID: UUID(),
+                languageCode: "de",
+                name: "Deutscher Name",
+                recipe: "Deutsches Rezept"
+            )
+        ]
+
+        let german = try #require(AppLanguage(rawValue: "de"))
+        let french = try #require(AppLanguage(rawValue: "fr"))
+        #expect(drink.localizedName(for: german) == "Deutscher Name")
+        #expect(drink.localizedRecipe(for: german) == "Deutsches Rezept")
+        #expect(drink.localizedName(for: french) == "English name")
+        #expect(drink.localizedRecipe(for: french) == "English recipe")
     }
 }

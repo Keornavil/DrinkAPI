@@ -24,11 +24,13 @@ struct DrinkController {
 
         guard let drink = try await Drink.query(on: req.db)
             .filter(\.$id == drinkID)
+            .with(\.$translations)
             .with(\.$ingredients)
             .first()
         else {
             throw Abort(.notFound, reason: "Drink not found")
         }
+        try await TranslationLoader.loadIngredientTranslations(for: [drink], on: req.db)
 
         guard let id = drink.id else {
             throw Abort(.internalServerError, reason: "Drink ID missing")
@@ -77,6 +79,7 @@ struct DrinkController {
         }
 
         var builder = Drink.query(on: req.db)
+            .with(\.$translations)
             .with(\.$ingredients)
 
         if let categoryId = query.categoryId {
@@ -84,6 +87,7 @@ struct DrinkController {
         }
 
         let drinks = try await builder.all()
+        try await TranslationLoader.loadIngredientTranslations(for: drinks, on: req.db)
 
         let filteredDrinks = drinks.filter { drink in
             let localizedName = drink.localizedName(for: language).lowercased()
@@ -150,6 +154,13 @@ struct DrinkController {
         )
         try await drink.create(on: req.db)
 
+        guard let id = drink.id else {
+            throw Abort(.internalServerError, reason: "Drink ID missing")
+        }
+
+        let translations = makeTranslations(for: payload, drinkID: id)
+        try await translations.create(on: req.db)
+
         if let ingredientIds = payload.ingredientIds, !ingredientIds.isEmpty {
             let ingredients = try await Ingredient.query(on: req.db)
                 .filter(\.$id ~~ ingredientIds)
@@ -158,19 +169,48 @@ struct DrinkController {
         }
 
         let language = try req.appLanguage()
-        let ingredients = try await drink.$ingredients.query(on: req.db).all()
-
-        guard let id = drink.id else {
-            throw Abort(.internalServerError, reason: "Drink ID missing")
+        guard let savedDrink = try await Drink.query(on: req.db)
+            .filter(\.$id == id)
+            .with(\.$translations)
+            .with(\.$ingredients)
+            .first()
+        else {
+            throw Abort(.internalServerError, reason: "Created drink could not be loaded")
         }
+        try await TranslationLoader.loadIngredientTranslations(for: [savedDrink], on: req.db)
 
         return DrinkResponse(
             id: id,
-            name: drink.localizedName(for: language),
-            recipe: drink.localizedRecipe(for: language),
-            imageUrl: drink.imageURL,
-            categoryId: drink.$category.id,
-            ingredients: ingredients.map { $0.localizedName(for: language) }
+            name: savedDrink.localizedName(for: language),
+            recipe: savedDrink.localizedRecipe(for: language),
+            imageUrl: savedDrink.imageURL,
+            categoryId: savedDrink.$category.id,
+            ingredients: savedDrink.ingredients.map { $0.localizedName(for: language) }
         )
+    }
+
+    private func makeTranslations(
+        for payload: CreateDrinkRequest,
+        drinkID: UUID
+    ) -> [DrinkTranslation] {
+        var translations = [
+            DrinkTranslation(
+                drinkID: drinkID,
+                languageCode: AppLanguage.en.rawValue,
+                name: payload.nameEn ?? payload.name,
+                recipe: payload.recipeEn ?? payload.recipe
+            )
+        ]
+        if payload.nameRu != nil || payload.recipeRu != nil {
+            translations.append(
+                DrinkTranslation(
+                    drinkID: drinkID,
+                    languageCode: AppLanguage.ru.rawValue,
+                    name: payload.nameRu ?? payload.nameEn ?? payload.name,
+                    recipe: payload.recipeRu ?? payload.recipeEn ?? payload.recipe
+                )
+            )
+        }
+        return translations
     }
 }

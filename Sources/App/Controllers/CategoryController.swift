@@ -28,7 +28,9 @@ struct CategoryController {
             builder = builder.filter(\.$kind == kind)
         }
 
-        let categories = try await builder.all()
+        let categories = try await builder
+            .with(\.$translations)
+            .all()
 
         return categories
             .compactMap { category in
@@ -40,7 +42,10 @@ struct CategoryController {
 
     func grouped(_ req: Request) async throws -> CategoryGroupedResponse {
         let language = try req.appLanguage()
-        let categories = try await Category.query(on: req.db).all()
+        let categories = try await Category.query(on: req.db)
+            .with(\.$translations)
+            .all()
+        let kindTranslations = try await CategoryKindTranslation.query(on: req.db).all()
 
         let responses = categories.compactMap { category -> CategoryResponse? in
             guard let id = category.id else { return nil }
@@ -56,12 +61,20 @@ struct CategoryController {
 
         let sections = [
             CategoryGroupedResponse.Section(
-                title: language == .ru ? "Безалкогольные" : "Non-alcoholic",
+                title: localizedTitle(
+                    for: .nonAlcoholic,
+                    language: language,
+                    translations: kindTranslations
+                ),
                 kind: .nonAlcoholic,
                 categories: nonAlcoholic
             ),
             CategoryGroupedResponse.Section(
-                title: language == .ru ? "Алкогольные" : "Alcoholic",
+                title: localizedTitle(
+                    for: .alcoholic,
+                    language: language,
+                    translations: kindTranslations
+                ),
                 kind: .alcoholic,
                 categories: alcoholic
             )
@@ -79,8 +92,10 @@ struct CategoryController {
 
         let drinks = try await Drink.query(on: req.db)
             .filter(\.$category.$id == categoryID)
+            .with(\.$translations)
             .with(\.$ingredients)
             .all()
+        try await TranslationLoader.loadIngredientTranslations(for: drinks, on: req.db)
 
         return drinks.compactMap { drink in
             guard let id = drink.id else { return nil }
@@ -109,11 +124,61 @@ struct CategoryController {
             kind: kind
         )
         try await category.create(on: req.db)
-
-        let language = try req.appLanguage()
         guard let id = category.id else {
             throw Abort(.internalServerError, reason: "Category ID missing")
         }
-        return CategoryResponse(id: id, name: category.localizedName(for: language), kind: category.kind)
+
+        let translations = makeTranslations(for: payload, categoryID: id)
+        try await translations.create(on: req.db)
+
+        let language = try req.appLanguage()
+        guard let savedCategory = try await Category.query(on: req.db)
+            .filter(\.$id == id)
+            .with(\.$translations)
+            .first()
+        else {
+            throw Abort(.internalServerError, reason: "Created category could not be loaded")
+        }
+        return CategoryResponse(
+            id: id,
+            name: savedCategory.localizedName(for: language),
+            kind: savedCategory.kind
+        )
+    }
+
+    private func localizedTitle(
+        for kind: CategoryKind,
+        language: AppLanguage,
+        translations: [CategoryKindTranslation]
+    ) -> String {
+        let matchingKind = translations.filter { $0.kind == kind }
+        return matchingKind.first {
+            $0.languageCode.caseInsensitiveCompare(language.rawValue) == .orderedSame
+        }?.title ?? matchingKind.first {
+            $0.languageCode.caseInsensitiveCompare(AppLanguage.en.rawValue) == .orderedSame
+        }?.title ?? (kind == .nonAlcoholic ? "Non-alcoholic" : "Alcoholic")
+    }
+
+    private func makeTranslations(
+        for payload: CreateCategoryRequest,
+        categoryID: UUID
+    ) -> [CategoryTranslation] {
+        var translations = [
+            CategoryTranslation(
+                categoryID: categoryID,
+                languageCode: AppLanguage.en.rawValue,
+                name: payload.nameEn ?? payload.name
+            )
+        ]
+        if let russianName = payload.nameRu {
+            translations.append(
+                CategoryTranslation(
+                    categoryID: categoryID,
+                    languageCode: AppLanguage.ru.rawValue,
+                    name: russianName
+                )
+            )
+        }
+        return translations
     }
 }

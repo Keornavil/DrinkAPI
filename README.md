@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Keornavil/DrinkAPI/actions/workflows/test-template.yml/badge.svg?branch=main)](https://github.com/Keornavil/DrinkAPI/actions/workflows/test-template.yml)
 
-Backend API на `Vapor` для каталога напитков с локализацией (`en/ru`), PostgreSQL и CI/CD.
+Backend API на `Vapor` для каталога напитков с масштабируемой локализацией, PostgreSQL и CI/CD.
 
 Live URL: `https://drinkapi.onrender.com`
 
@@ -10,7 +10,8 @@ Live URL: `https://drinkapi.onrender.com`
 
 - Публичный API для чтения категорий и напитков.
 - Поиск напитков по ингредиентам (`OR`/`AND`).
-- Локализация ответов через `lang=en|ru`.
+- Локализация ответов через `lang` (`en`, `ru`, `de` и другие языковые коды).
+- Отдельные таблицы переводов: один напиток имеет несколько локализаций без дублирования сущности.
 - Админ-эндпоинты для добавления категорий, ингредиентов и напитков.
 - Автомиграции и seed-данные при старте приложения.
 - Деплой на Render через Docker.
@@ -53,6 +54,10 @@ Live URL: `https://drinkapi.onrender.com`
 - `POST /admin/categories`
 - `POST /admin/ingredients`
 - `POST /admin/drinks`
+- `PUT /admin/category-kinds/:kind/translations/:languageCode`
+- `PUT /admin/categories/:categoryID/translations/:languageCode`
+- `PUT /admin/drinks/:drinkID/translations/:languageCode`
+- `PUT /admin/ingredients/:ingredientID/translations/:languageCode`
 
 ## Примеры запросов
 
@@ -72,10 +77,23 @@ curl "https://drinkapi.onrender.com/drinks/search?lang=ru&categoryId=<CATEGORY_I
 - `lang=ru` - ингредиенты нужно передавать на русском: `молоко`, `мята`, `лайм`.
 
 Если `lang` не передан, используется `en`.
+Если перевод на запрошенный язык отсутствует, API возвращает английский вариант.
 
 ```bash
 curl "https://drinkapi.onrender.com/drinks/search?lang=en&ingredient=milk"
 curl "https://drinkapi.onrender.com/drinks/search?lang=ru&ingredient=молоко"
+```
+
+Новый язык добавляется к существующей сущности отдельным переводом. Например:
+
+```bash
+curl -X PUT "https://drinkapi.onrender.com/admin/drinks/<DRINK_ID>/translations/de" \
+  -H "Content-Type: application/json" \
+  -H "X-Admin-Token: <ADMIN_TOKEN>" \
+  -d '{
+    "name": "Cappuccino",
+    "recipe": "Espresso zubereiten, Milch aufschäumen und eingießen."
+  }'
 ```
 
 ```bash
